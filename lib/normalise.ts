@@ -10,67 +10,93 @@ export interface NormalisedTitle {
   confidence: number; // 0-1
 }
 
-// Seniority keyword maps — order matters (more specific first)
-const CSUITE: string[] = [
-  "chief executive", "ceo", "chief operating", "coo", "chief financial", "cfo",
-  "chief technology", "cto", "chief information", "cio", "chief marketing", "cmo",
-  "chief people", "chief hr", "chief revenue", "cro", "chief product", "cpo",
-  "chief data", "cdo", "chief legal", "clo", "chief of staff", "managing director",
-  "md", "president", "founder", "co-founder", "cofounder", "owner", "principal owner",
-  "executive director", "director general"
+// Short acronyms that need boundary matching to avoid substring collisions
+const CSUITE_EXACT: string[] = ["ceo","cto","cfo","coo","cmo","cpo","cdo","cro","cio","clo","md"];
+
+// Long phrases — safe from mid-word collision
+const CSUITE_PHRASES: string[] = [
+  "chief executive","chief operating","chief financial","chief technology",
+  "chief information","chief marketing","chief people","chief hr","chief revenue",
+  "chief product","chief data","chief legal","chief of staff","managing director",
+  "founder","co-founder","cofounder","principal owner",
+  "executive director","director general","president",
 ];
 
-const VP: string[] = [
-  "vice president", "vp ", "svp", "evp", "senior vice president",
-  "executive vice president", "group vice president"
+// VP checked BEFORE C-suite so "vice president" doesn't trigger "president" in CSUITE_PHRASES
+const VP_PHRASES: string[] = [
+  "vice president","svp","evp","senior vice president",
+  "executive vice president","group vice president",
 ];
 
 const DIRECTOR: string[] = [
-  "director", "head of", "head,", "global head", "regional head",
-  "divisional head", "general manager", "gm"
+  "director","head of","head,","global head","regional head",
+  "divisional head","general manager",
 ];
 
 const MANAGER: string[] = [
-  "manager", "mgr", "lead", "supervisor", "superintendent",
-  "team lead", "team leader", "practice lead", "chapter lead", "squad lead"
+  "manager","mgr","lead","supervisor","superintendent",
+  "team lead","team leader","practice lead","chapter lead","squad lead",
 ];
 
 const SENIOR_IC: string[] = [
-  "senior", "sr ", "sr.", "principal", "staff ", "distinguished",
-  "specialist", "expert", "consultant", "architect", "strategist"
+  "senior","sr ","sr.","principal","staff ","distinguished",
+  "specialist","expert","consultant","architect","strategist",
 ];
 
-const MID_IC: string[] = [
-  "associate", "assoc", "mid ", "mid-level"
-];
+const MID_IC: string[] = ["associate","assoc","mid ","mid-level"];
 
 const JUNIOR_IC: string[] = [
-  "junior", "jr ", "jr.", "entry", "graduate", "intern", "trainee",
-  "apprentice", "assistant"
+  "junior","jr ","jr.","entry","graduate","intern","trainee",
+  "apprentice","assistant",
 ];
 
-// Department / function area keyword maps
+// Department map — longer/more specific keys first (enforced by sort at runtime)
 const DEPARTMENT_MAP: { [key: string]: string } = {
+  // Security — explicit compound keys BEFORE bare "engineer" to prevent collision
+  "security engineer": "Security",
+  "security analyst": "Security",
+  "security architect": "Security",
+  "soc analyst": "Security",
   // Engineering
+  "machine learning engineer": "Engineering",
+  "data engineer": "Engineering",
+  "ml engineer": "Engineering",
+  "qa engineer": "Engineering",
+  "test engineer": "Engineering",
+  "software engineer": "Engineering",
+  "software developer": "Engineering",
+  "full stack": "Engineering",
+  "fullstack": "Engineering",
   "engineer": "Engineering",
   "developer": "Engineering",
   "dev ": "Engineering",
   "software": "Engineering",
   "backend": "Engineering",
   "frontend": "Engineering",
-  "full stack": "Engineering",
-  "fullstack": "Engineering",
   "devops": "Engineering",
   "sre": "Engineering",
   "platform": "Engineering",
   "infrastructure": "Engineering",
-  "data engineer": "Engineering",
-  "ml engineer": "Engineering",
-  "machine learning engineer": "Engineering",
   "firmware": "Engineering",
   "embedded": "Engineering",
-  "qa engineer": "Engineering",
-  "test engineer": "Engineering",
+  // AI / ML — longer phrases before bare "ai"
+  "machine learning": "AI & ML",
+  "artificial intelligence": "AI & ML",
+  "computer vision": "AI & ML",
+  "research scientist": "AI & ML",
+  "nlp": "AI & ML",
+  "ai ": "AI & ML",
+  // Data & Analytics — compound keys before "analyst"
+  "data scientist": "Data & Analytics",
+  "data science": "Data & Analytics",
+  "data analyst": "Data & Analytics",
+  "business intelligence": "Data & Analytics",
+  "performance analyst": "Data & Analytics",
+  "analyst": "Data & Analytics",
+  "analytics": "Data & Analytics",
+  "insights": "Data & Analytics",
+  "bi ": "Data & Analytics",
+  "reporting": "Data & Analytics",
   // Product
   "product": "Product",
   "pm ": "Product",
@@ -79,27 +105,23 @@ const DEPARTMENT_MAP: { [key: string]: string } = {
   "agile": "Product",
   "delivery": "Product",
   // Design
+  "user experience": "Design",
+  "user interface": "Design",
+  "ui/ux": "Design",
+  "ux/ui": "Design",
   "design": "Design",
   "ux": "Design",
   "ui ": "Design",
-  "user experience": "Design",
-  "user interface": "Design",
   "visual": "Design",
-  "creative": "Design",
-  "brand": "Design",
   "graphic": "Design",
   "motion": "Design",
-  // Data & Analytics
-  "data analyst": "Data & Analytics",
-  "data science": "Data & Analytics",
-  "data scientist": "Data & Analytics",
-  "analyst": "Data & Analytics",
-  "analytics": "Data & Analytics",
-  "insights": "Data & Analytics",
-  "bi ": "Data & Analytics",
-  "business intelligence": "Data & Analytics",
-  "reporting": "Data & Analytics",
-  // Marketing
+  // Marketing — compound before bare "brand"
+  "performance marketing": "Marketing",
+  "demand generation": "Marketing",
+  "paid media": "Marketing",
+  "social media": "Marketing",
+  "brand manager": "Marketing",
+  "brand strategist": "Marketing",
   "marketing": "Marketing",
   "growth": "Marketing",
   "seo": "Marketing",
@@ -107,20 +129,23 @@ const DEPARTMENT_MAP: { [key: string]: string } = {
   "content": "Marketing",
   "copywriter": "Marketing",
   "copywriting": "Marketing",
-  "social media": "Marketing",
-  "brand manager": "Marketing",
-  "demand generation": "Marketing",
-  "performance marketing": "Marketing",
-  "paid media": "Marketing",
-  // Sales
-  "sales": "Sales",
+  // Sales — compound before bare "account"
   "account executive": "Sales",
   "account manager": "Sales",
   "business development": "Sales",
+  "sales": "Sales",
   "bdr": "Sales",
   "sdr": "Sales",
   "revenue": "Sales",
   "commercial": "Sales",
+  // Customer Success — compound before "support"
+  "customer success": "Customer Success",
+  "customer support": "Customer Success",
+  "customer service": "Customer Success",
+  "client success": "Customer Success",
+  "client services": "Customer Success",
+  "support": "Customer Success",
+  "helpdesk": "Customer Success",
   // HR & People
   "human resources": "HR & People",
   "hr ": "HR & People",
@@ -128,20 +153,20 @@ const DEPARTMENT_MAP: { [key: string]: string } = {
   "talent": "HR & People",
   "recruiter": "HR & People",
   "recruiting": "HR & People",
-  "learning": "HR & People",
   "l&d": "HR & People",
+  "learning": "HR & People",
   "organisational": "HR & People",
   "organizational": "HR & People",
   "culture": "HR & People",
   "dei": "HR & People",
   // Finance
+  "fp&a": "Finance",
   "finance": "Finance",
   "financial": "Finance",
   "accounting": "Finance",
   "accountant": "Finance",
   "controller": "Finance",
   "treasury": "Finance",
-  "fp&a": "Finance",
   "audit": "Finance",
   "tax": "Finance",
   "payroll": "Finance",
@@ -154,44 +179,26 @@ const DEPARTMENT_MAP: { [key: string]: string } = {
   "regulatory": "Legal",
   "paralegal": "Legal",
   // Operations
+  "supply chain": "Operations",
   "operations": "Operations",
   "ops ": "Operations",
-  "supply chain": "Operations",
   "logistics": "Operations",
   "procurement": "Operations",
   "facilities": "Operations",
   "office manager": "Operations",
-  // Customer Success
-  "customer success": "Customer Success",
-  "customer support": "Customer Success",
-  "customer service": "Customer Success",
-  "client success": "Customer Success",
-  "client services": "Customer Success",
-  "support": "Customer Success",
-  "helpdesk": "Customer Success",
-  // Security
+  // Security (bare keyword — after compound keys)
   "security": "Security",
   "infosec": "Security",
   "cybersecurity": "Security",
   "penetration": "Security",
-  "soc analyst": "Security",
-  // AI/ML
-  "machine learning": "AI & ML",
-  "artificial intelligence": "AI & ML",
-  "ai ": "AI & ML",
-  "nlp": "AI & ML",
-  "computer vision": "AI & ML",
-  "research scientist": "AI & ML",
-  // Executive/General
-  "chief": "Executive",
-  "executive": "Executive",
+  // Executive / Strategy
   "strategy": "Strategy",
   "strategic": "Strategy",
   "transformation": "Strategy",
   "change management": "Strategy",
 };
 
-// Title normalisation overrides — common messy titles mapped to clean form
+// Common messy titles → clean canonical form
 const TITLE_OVERRIDES: { [key: string]: string } = {
   "ceo": "Chief Executive Officer",
   "cto": "Chief Technology Officer",
@@ -217,10 +224,7 @@ const TITLE_OVERRIDES: { [key: string]: string } = {
   "hr director": "HR Director",
   "swe": "Software Engineer",
   "sde": "Software Development Engineer",
-  "sde ii": "Senior Software Development Engineer",
-  "sde iii": "Staff Software Development Engineer",
   "ui/ux designer": "UI/UX Designer",
-  "ui ux designer": "UI/UX Designer",
   "ux/ui designer": "UI/UX Designer",
   "full stack developer": "Full Stack Developer",
   "fullstack developer": "Full Stack Developer",
@@ -228,8 +232,6 @@ const TITLE_OVERRIDES: { [key: string]: string } = {
   "full stack engineer": "Full Stack Engineer",
   "bdr": "Business Development Representative",
   "sdr": "Sales Development Representative",
-  "ae": "Account Executive",
-  "am": "Account Manager",
   "csm": "Customer Success Manager",
   "tam": "Technical Account Manager",
   "tpm": "Technical Program Manager",
@@ -256,10 +258,6 @@ function toTitleCase(str: string): string {
     .join(" ")
     .replace(/\bUx\b/g, "UX")
     .replace(/\bUi\b/g, "UI")
-    .replace(/\bCeo\b/g, "CEO")
-    .replace(/\bCto\b/g, "CTO")
-    .replace(/\bCfo\b/g, "CFO")
-    .replace(/\bCoo\b/g, "COO")
     .replace(/\bHr\b/g, "HR")
     .replace(/\bSeo\b/g, "SEO")
     .replace(/\bAi\b/g, "AI")
@@ -278,12 +276,28 @@ function toTitleCase(str: string): string {
 }
 
 function detectSeniority(lc: string): { seniority: string; band: number } {
-  for (const kw of CSUITE) {
-    if (lc.includes(kw)) return { seniority: "C-Suite / Executive", band: 6 };
-  }
-  for (const kw of VP) {
+  const padded = " " + lc + " ";
+
+  // VP checked FIRST — prevents "vice president" triggering "president" in C-suite
+  for (const kw of VP_PHRASES) {
     if (lc.includes(kw)) return { seniority: "VP / Senior Leadership", band: 5 };
   }
+  // "vp" as standalone acronym — boundary check via padded string
+  if (padded.includes(" vp ") || padded.includes(" vp,") || lc === "vp") {
+    return { seniority: "VP / Senior Leadership", band: 5 };
+  }
+
+  // C-suite exact acronyms — boundary checked
+  for (const kw of CSUITE_EXACT) {
+    if (padded.includes(" " + kw + " ") || lc === kw) {
+      return { seniority: "C-Suite / Executive", band: 6 };
+    }
+  }
+  // C-suite long phrases — safe from substring issues by length
+  for (const kw of CSUITE_PHRASES) {
+    if (lc.includes(kw)) return { seniority: "C-Suite / Executive", band: 6 };
+  }
+
   for (const kw of DIRECTOR) {
     if (lc.includes(kw)) return { seniority: "Director / Head", band: 4 };
   }
@@ -303,7 +317,7 @@ function detectSeniority(lc: string): { seniority: string; band: number } {
 }
 
 function detectDepartment(lc: string): string {
-  // Longer keys first for specificity
+  // Sort by key length descending — longer/more specific keys win
   const sorted = Object.entries(DEPARTMENT_MAP).sort(
     (a, b) => b[0].length - a[0].length
   );
@@ -317,28 +331,32 @@ function detectManagement(seniority: string): {
   is_management: boolean;
   is_individual_contributor: boolean;
 } {
-  const mgmt = ["C-Suite / Executive", "VP / Senior Leadership", "Director / Head", "Manager / Lead"];
+  const mgmt = [
+    "C-Suite / Executive",
+    "VP / Senior Leadership",
+    "Director / Head",
+    "Manager / Lead",
+  ];
   const is_management = mgmt.includes(seniority);
-  return {
-    is_management,
-    is_individual_contributor: !is_management,
-  };
+  return { is_management, is_individual_contributor: !is_management };
 }
 
 function buildNormalisedTitle(lc: string, original: string): { title: string; confidence: number } {
-  // Check overrides first
   const trimmed = lc.trim();
   if (TITLE_OVERRIDES[trimmed]) {
     return { title: TITLE_OVERRIDES[trimmed], confidence: 0.98 };
   }
-  // Partial override match
   for (const [key, val] of Object.entries(TITLE_OVERRIDES)) {
     if (trimmed.startsWith(key) || trimmed.endsWith(key)) {
       return { title: val, confidence: 0.9 };
     }
   }
-  // Fall back to title-casing the cleaned input
-  return { title: toTitleCase(original.replace(/[^\w\s\/&+\-\.]/g, " ").replace(/\s+/g, " ").trim()), confidence: 0.75 };
+  return {
+    title: toTitleCase(
+      original.replace(/[^\w\s\/&+\-\.]/g, " ").replace(/\s+/g, " ").trim()
+    ),
+    confidence: 0.75,
+  };
 }
 
 export function normaliseTitle(input: string): NormalisedTitle {
